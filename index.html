@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>자리지킴이</title>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png?v=2"><link rel="stylesheet" href="style.css?v=2">
 </head><body>
 <main id="install" hidden>
   <h1>홈 화면에 추가해 주세요</h1>
@@ -29,11 +29,12 @@
 </main>
 <main id="live" hidden>
   <header><strong id="guard" role="status"></strong><span id="detail"></span></header>
-  <div id="stage"><img id="picture" alt="맥북 카메라 실시간 화면" hidden><p id="empty"></p><button id="more" hidden>계속 보기</button></div>
+  <div id="stage"><canvas id="picture" role="img" aria-label="맥북 카메라 실시간 화면" hidden></canvas><p id="empty"></p><button id="more" hidden>계속 보기</button></div>
+  <button id="camera" hidden>카메라 켜기</button>
   <p id="note" role="status"></p>
   <div class="row"><button id="stop" class="danger">경보 멈추기</button><button id="off" class="quiet">감시 끄기</button></div>
   <div class="row"><button id="sound" class="quiet">경보음 켜기</button><button id="push" class="quiet">알림 켜기</button></div>
   <button id="forget" class="link">이 폰 등록 지우기</button>
 </main>
-<script src="link.js"></script><script src="app.js"></script>
+<script src="link.js?v=2"></script><script src="app.js?v=2"></script>
 </body></html>

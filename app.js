@@ -5,7 +5,7 @@ const standalone = navigator.standalone === true || matchMedia('(display-mode: s
 const isPhone = /iPhone|iPad/.test(navigator.userAgent);
 const RELAY_LIMIT = 15 * 60000;
 const GUARD = { off: '감시 꺼짐', arming: '곧 감시 시작', armed: '감시 중', entry: '누군가 만짐, 잠금 해제 대기', alarm: '🚨 경보 중', paused: '덮개가 닫혀 일시정지' };
-let link, mac = null, state = null, stateAt = 0, frameAt = 0, pc = null, direct = false, offerId = 0, relayFrom = 0, relayPaused = false, audio = null, beeping = null, lastUrl = null;
+let seen = false, link, mac = null, state = null, stateAt = 0, frameAt = 0, pc = null, direct = false, offerId = 0, relayFrom = 0, relayPaused = false, audio = null, beeping = null, decoder = null, stamp = 0, asked = 0;
 
 function show(id) { for (const s of ['pair', 'install', 'live']) $(s).hidden = s !== id; }
 
@@ -41,12 +41,15 @@ function receive(m, bytes) {
   if (m.t === 'state') {
     const fresh = mac !== m.s;
     mac = m.s; state = m; stateAt = Date.now();
-    if (fresh) { closePeer(); view(); if (watching()) connectPeer(); refreshPush(); }
+    const was = seen; seen = watching();
+    if (fresh || (seen && !was)) { closePeer(); decoder = null; view(); if (seen) connectPeer(); }
+    else if (was && !seen) view();
+    if (fresh) refreshPush();
     render();
   } else if (m.t === 'answer' && pc && m.id === offerId) pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {});
-  else if (m.t === 'frame' && !direct) draw(new Blob([bytes], { type: 'image/jpeg' }));
+  else if (m.t === 'frames' && !direct) { let at = 0; for (const n of m.sizes) { play(bytes.subarray(at, at + n)); at += n; } }
 }
-const watching = () => !document.hidden && state && !['off', 'paused'].includes(state.guard);
+const watching = () => !document.hidden && state && (state.live || !['off', 'paused'].includes(state.guard));
 const command = c => link.send({ t: 'cmd', c, to: mac });
 function view() {
   if (!mac) return;
@@ -62,7 +65,7 @@ async function connectPeer() {
   closePeer();
   const peer = pc = new RTCPeerConnection({ iceServers: SG.ICE }), channel = peer.createDataChannel('frames');
   channel.binaryType = 'arraybuffer';
-  const read = SG.frameReader(draw);
+  const read = SG.frameReader(play);
   channel.onopen = () => { if (pc === peer) { direct = true; relayFrom = 0; relayPaused = false; view(); render(); } };
   channel.onmessage = e => { if (pc === peer) read(e.data); };
   const lost = () => { if (pc === peer) { closePeer(); view(); render(); } };
@@ -72,23 +75,42 @@ async function connectPeer() {
   await SG.gathered(peer);
   if (pc === peer) link.send({ t: 'offer', id: ++offerId, sdp: peer.localDescription.sdp, to: mac });
 }
-function draw(blob) {
-  frameAt = Date.now();
-  const url = URL.createObjectURL(blob);
-  $('picture').onload = $('picture').onerror = () => { if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = url; };
-  $('picture').src = url;
-  render();
+// 첫 바이트는 키프레임 여부, 나머지는 H.264
+function play(frame) {
+  const key = frame[0] === 1, data = frame.subarray(1);
+  if (!('VideoDecoder' in window)) return note('이 브라우저는 실시간 영상을 지원하지 않습니다. iOS를 업데이트해 주세요.');
+  if (decoder?.state !== 'configured') {
+    if (!key) return askKey();
+    // 시작 코드(4) + SPS 머리(1) 다음 3바이트가 코덱 종류다.
+    const codec = 'avc1.' + [...data.subarray(5, 8)].map(b => b.toString(16).padStart(2, '0')).join('');
+    const mine = decoder = new VideoDecoder({ output: paint, error: () => { if (decoder === mine) { decoder = null; askKey(); } } });
+    decoder.configure({ codec, optimizeForLatency: true });
+  }
+  if (key && decoder.decodeQueueSize > 30) decoder.reset(), decoder = null, askKey();
+  else try { decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: stamp += 1000, data })); } catch { decoder = null; askKey(); }
 }
+function paint(frame) {
+  const canvas = $('picture');
+  if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) { canvas.width = frame.displayWidth; canvas.height = frame.displayHeight; }
+  canvas.getContext('2d').drawImage(frame, 0, 0);
+  frame.close();
+  const stale = Date.now() - frameAt > 1500;
+  frameAt = Date.now();
+  if (stale) render();
+}
+function askKey() { if (mac && Date.now() - asked > 1000) { asked = Date.now(); command('key'); } }
 function render() {
   const online = mac && Date.now() - stateAt < 20000, flowing = Date.now() - frameAt < 4000 && online && watching();
-  $('guard').textContent = !link?.ready ? '연결하는 중…' : !online ? '맥이 꺼져 있거나 연결되지 않음' : GUARD[state.guard] ?? state.guard;
+  $('guard').textContent = !link?.ready ? '연결하는 중…' : !online ? '맥이 꺼져 있거나 연결되지 않음' : state.guard === 'off' && state.live ? '카메라 보는 중' : GUARD[state.guard] ?? state.guard;
   $('guard').className = online && state.guard === 'alarm' ? 'alarm' : '';
   $('detail').textContent = online ? [state.battery != null && `배터리 ${state.battery}%`, state.ac ? '충전 중' : '충전기 없음', flowing && (direct ? '직접 연결' : '예비 연결')].filter(Boolean).join(' · ') : '';
   $('picture').hidden = !flowing;
   $('empty').hidden = flowing;
-  $('empty').textContent = !online ? '맥에서 자리지킴이가 켜져 있는지 확인하세요.' : state.guard === 'off' ? '맥에서 자리 비움 시작을 누르면 영상이 나옵니다.'
-    : state.guard === 'paused' ? '덮개가 닫혀 있습니다.' : relayPaused ? '' : '영상을 불러오는 중…';
+  $('empty').textContent = !online ? '맥에서 자리지킴이가 켜져 있는지 확인하세요.' : state.lid ? '덮개가 닫혀 있습니다.' : !watching() ? (state.canLive ? '감시하지 않을 때도 영상을 볼 수 있습니다.' : '맥에서 자리 비움 시작을 누르면 영상이 나옵니다.')
+    : state.liveError ? '맥의 카메라를 켜지 못했습니다. 맥에서 카메라 권한을 확인하세요.' : relayPaused ? '' : '영상을 불러오는 중…';
   $('more').hidden = !(relayPaused && online && watching() && !direct);
+  $('camera').hidden = !(online && state.guard === 'off' && state.canLive);
+  $('camera').textContent = state?.live ? '카메라 끄기' : '카메라 켜기';
   $('stop').disabled = !(online && state.guard === 'alarm');
   $('off').disabled = !(online && state.guard !== 'off');
   beep(online && state.guard === 'alarm');
@@ -134,6 +156,7 @@ function note(message) { $('note').textContent = message; clearTimeout(noteTimer
 
 // ---- 시작
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+$('camera').onclick = () => command(state?.live ? 'unlive' : 'live');
 $('stop').onclick = () => command('stop');
 $('off').onclick = () => { if (confirm('감시를 끌까요? 맥 화면은 잠긴 채로 있습니다.')) command('off'); };
 $('sound').onclick = async () => {

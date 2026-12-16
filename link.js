@@ -120,7 +120,7 @@ const gathered = pc => new Promise(done => {
   pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(timer); done(); } });
 });
 
-// 사진 한 장을 작은 조각으로 나눠 보내고 다시 합친다.
+// 화면 하나(1바이트 종류 + 데이터)를 작은 조각으로 나눠 보내고 다시 합친다.
 const PIECE = 16000;
 function sendFrame(dc, id, bytes) {
   const total = Math.ceil(bytes.length / PIECE);
@@ -137,7 +137,11 @@ function frameReader(onFrame) {
     const b = new Uint8Array(data), n = b[0] << 8 | b[1];
     if (n !== id) { id = n; parts = []; got = 0; }
     if (!parts[b[2]]) { parts[b[2]] = b.subarray(4); got++; }
-    if (got === b[3]) onFrame(new Blob(parts, { type: 'image/jpeg' }));
+    if (got === b[3]) {
+      const whole = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let at = 0; for (const p of parts) { whole.set(p, at); at += p.length; }
+      onFrame(whole);
+    }
   };
 }
 globalThis.SG = { ICE, b64, unb64, newCode, cleanCode, fromCode, fromSecret, newPair, publicOf, agree, Channel, gathered, sendFrame, frameReader };
