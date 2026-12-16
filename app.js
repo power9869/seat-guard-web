@@ -1,0 +1,172 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const store = { get secret() { return localStorage.getItem('secret'); }, set secret(v) { v ? localStorage.setItem('secret', v) : localStorage.removeItem('secret'); } };
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const isPhone = /iPhone|iPad/.test(navigator.userAgent);
+const RELAY_LIMIT = 15 * 60000;
+const GUARD = { off: '감시 꺼짐', arming: '곧 감시 시작', armed: '감시 중', entry: '누군가 만짐, 잠금 해제 대기', alarm: '🚨 경보 중', paused: '덮개가 닫혀 일시정지' };
+let link, mac = null, state = null, stateAt = 0, frameAt = 0, pc = null, direct = false, offerId = 0, relayFrom = 0, relayPaused = false, audio = null, beeping = null, lastUrl = null;
+
+function show(id) { for (const s of ['pair', 'install', 'live']) $(s).hidden = s !== id; }
+
+// ---- 등록
+async function pair(raw) {
+  const code = SG.cleanCode(raw);
+  if (code.length !== 12) { $('pairStatus').textContent = '코드 12자리를 모두 넣어 주세요.'; return; }
+  $('pairGo').disabled = true;
+  $('pairStatus').textContent = '맥을 찾는 중…';
+  const keys = await SG.newPair(), pub = await SG.publicOf(keys);
+  let done = false, timer;
+  const channel = new SG.Channel(await SG.fromCode(code), 'phone', async m => {
+    if (m.t !== 'paired' || m.to !== channel.session || done) return;
+    done = true;
+    store.secret = await SG.agree(keys, m.pub, code, pub, m.pub);
+    finish(); history.replaceState(null, '', location.pathname); live();
+  }, online => { if (online) ask(); });
+  const ask = () => channel.send({ t: 'pair', pub });
+  const finish = () => { clearInterval(timer); clearTimeout(limit); channel.close(); $('pairGo').disabled = false; };
+  timer = setInterval(ask, 2000);
+  const limit = setTimeout(() => { finish(); $('pairStatus').textContent = '맥을 찾지 못했습니다. 맥에 코드 창이 열려 있는지, 코드가 맞는지 확인하세요.'; }, 25000);
+}
+
+// ---- 실시간 보기
+async function live() {
+  show('live'); render();
+  link = new SG.Channel(await SG.fromSecret(store.secret), 'phone', receive, online => {
+    if (online) link.send({ t: 'hi' }); else { mac = null; render(); }
+  });
+}
+function receive(m, bytes) {
+  if (m.to !== link.session) return;
+  if (m.t === 'state') {
+    const fresh = mac !== m.s;
+    mac = m.s; state = m; stateAt = Date.now();
+    if (fresh) { closePeer(); view(); if (watching()) connectPeer(); refreshPush(); }
+    render();
+  } else if (m.t === 'answer' && pc && m.id === offerId) pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {});
+  else if (m.t === 'frame' && !direct) draw(new Blob([bytes], { type: 'image/jpeg' }));
+}
+const watching = () => !document.hidden && state && !['off', 'paused'].includes(state.guard);
+const command = c => link.send({ t: 'cmd', c, to: mac });
+function view() {
+  if (!mac) return;
+  const on = watching() && (direct || !relayPaused);
+  if (on && !direct) {
+    relayFrom ||= Date.now();
+    if (Date.now() - relayFrom > RELAY_LIMIT) { relayPaused = true; render(); return view(); }
+  }
+  link.send({ t: 'view', on: !!on, mode: direct ? 'p2p' : 'relay', to: mac });
+}
+function closePeer() { direct = false; const old = pc; pc = null; old?.close(); }
+async function connectPeer() {
+  closePeer();
+  const peer = pc = new RTCPeerConnection({ iceServers: SG.ICE }), channel = peer.createDataChannel('frames');
+  channel.binaryType = 'arraybuffer';
+  const read = SG.frameReader(draw);
+  channel.onopen = () => { if (pc === peer) { direct = true; relayFrom = 0; relayPaused = false; view(); render(); } };
+  channel.onmessage = e => { if (pc === peer) read(e.data); };
+  const lost = () => { if (pc === peer) { closePeer(); view(); render(); } };
+  channel.onclose = lost;
+  peer.onconnectionstatechange = () => { if (['failed', 'disconnected'].includes(peer.connectionState)) lost(); };
+  await peer.setLocalDescription();
+  await SG.gathered(peer);
+  if (pc === peer) link.send({ t: 'offer', id: ++offerId, sdp: peer.localDescription.sdp, to: mac });
+}
+function draw(blob) {
+  frameAt = Date.now();
+  const url = URL.createObjectURL(blob);
+  $('picture').onload = $('picture').onerror = () => { if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = url; };
+  $('picture').src = url;
+  render();
+}
+function render() {
+  const online = mac && Date.now() - stateAt < 20000, flowing = Date.now() - frameAt < 4000 && online && watching();
+  $('guard').textContent = !link?.ready ? '연결하는 중…' : !online ? '맥이 꺼져 있거나 연결되지 않음' : GUARD[state.guard] ?? state.guard;
+  $('guard').className = online && state.guard === 'alarm' ? 'alarm' : '';
+  $('detail').textContent = online ? [state.battery != null && `배터리 ${state.battery}%`, state.ac ? '충전 중' : '충전기 없음', flowing && (direct ? '직접 연결' : '예비 연결')].filter(Boolean).join(' · ') : '';
+  $('picture').hidden = !flowing;
+  $('empty').hidden = flowing;
+  $('empty').textContent = !online ? '맥에서 자리지킴이가 켜져 있는지 확인하세요.' : state.guard === 'off' ? '맥에서 자리 비움 시작을 누르면 영상이 나옵니다.'
+    : state.guard === 'paused' ? '덮개가 닫혀 있습니다.' : relayPaused ? '' : '영상을 불러오는 중…';
+  $('more').hidden = !(relayPaused && online && watching() && !direct);
+  $('stop').disabled = !(online && state.guard === 'alarm');
+  $('off').disabled = !(online && state.guard !== 'off');
+  beep(online && state.guard === 'alarm');
+}
+function beep(on) {
+  if (!on || !audio) { clearInterval(beeping); beeping = null; return; }
+  if (beeping) return;
+  const once = () => {
+    const tone = audio.createOscillator(), gain = audio.createGain();
+    tone.type = 'square'; gain.gain.value = 0.5;
+    tone.frequency.setValueAtTime(900, audio.currentTime); tone.frequency.setValueAtTime(1300, audio.currentTime + 0.25);
+    tone.connect(gain).connect(audio.destination); tone.start(); tone.stop(audio.currentTime + 0.5);
+  };
+  once(); beeping = setInterval(once, 700);
+}
+
+// ---- 잠긴 화면 알림
+const pushReady = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function subscribe() {
+  const worker = await navigator.serviceWorker.ready, key = SG.unb64(state.vapid);
+  let sub = await worker.pushManager.getSubscription();
+  // 다른 맥 키로 만든 예전 등록은 쓸 수 없다.
+  if (sub && SG.b64(new Uint8Array(sub.options.applicationServerKey ?? [])) !== SG.b64(key)) { await sub.unsubscribe(); sub = null; }
+  sub ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const { endpoint, keys } = sub.toJSON();
+  return link.send({ t: 'sub', endpoint, ...keys, to: mac });
+}
+async function refreshPush() {
+  const granted = pushReady() && Notification.permission === 'granted';
+  $('push').textContent = granted ? '알림 시험' : '알림 켜기';
+  $('push').hidden = isPhone && !standalone;
+  if (granted && state?.vapid) await subscribe().catch(() => {});
+}
+async function pushButton() {
+  if (!pushReady()) return note('이 브라우저에서는 잠금 화면 알림을 쓸 수 없습니다. 홈 화면에 추가한 뒤 여세요.');
+  if (!mac) return note('맥과 연결된 뒤에 눌러 주세요.');
+  if (await Notification.requestPermission() !== 'granted') return note('아이폰 설정 > 알림에서 자리지킴이를 허용해 주세요.');
+  try { await subscribe(); await command('test'); note('맥에 시험 알림을 요청했습니다.'); } catch { note('알림을 켜지 못했습니다. 잠시 뒤 다시 시도하세요.'); }
+  refreshPush();
+}
+let noteTimer;
+function note(message) { $('note').textContent = message; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').textContent = ''; }, 6000); }
+
+// ---- 시작
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+$('stop').onclick = () => command('stop');
+$('off').onclick = () => { if (confirm('감시를 끌까요? 맥 화면은 잠긴 채로 있습니다.')) command('off'); };
+$('sound').onclick = async () => {
+  if (audio) { await audio.close(); audio = null; } else { audio = new AudioContext(); await audio.resume(); }
+  $('sound').textContent = audio ? '경보음 켜짐' : '경보음 켜기'; render();
+};
+$('push').onclick = pushButton;
+$('more').onclick = () => { relayPaused = false; relayFrom = 0; view(); render(); };
+$('forget').onclick = () => { if (confirm('이 폰의 등록을 지울까요? 다시 쓰려면 맥에서 새 코드가 필요합니다.')) { store.secret = null; location.replace(location.pathname); } };
+$('pairForm').onsubmit = e => { e.preventDefault(); pair($('code').value); };
+$('paste').onclick = async () => { try { $('code').value = SG.cleanCode(await navigator.clipboard.readText()).slice(0, 12); } catch { $('pairStatus').textContent = '입력칸을 길게 눌러 붙여 넣으세요.'; } };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(code); $('copy').textContent = '복사됨 ✓'; } catch { $('copy').textContent = code; } };
+$('here').onclick = () => { show('pair'); $('code').value = code; pair(code); };
+document.addEventListener('visibilitychange', () => {
+  if (!link) return;
+  view();
+  if (document.hidden) return;
+  if (!link.ready) link.reconnect(); else link.send({ t: 'hi' });
+  relayFrom = 0;
+});
+let ticks = 0;
+setInterval(() => {
+  if (!link) return;
+  ticks++;
+  if (mac && Date.now() - stateAt > 20000) { mac = null; closePeer(); }
+  if (!mac && link.ready && ticks % 5 === 0) link.send({ t: 'hi' });
+  if (ticks % 5 === 0) view();
+  if (ticks % 30 === 0 && mac && watching() && !direct) connectPeer();
+  render();
+}, 1000);
+
+const code = SG.cleanCode(new URLSearchParams(location.hash.slice(1)).get('p') ?? '');
+if (code) {   // 새 QR을 찍으면 예전 등록을 바꾼다
+  $('shown').textContent = code.match(/.{1,4}/g).join(' ');
+  if (isPhone && !standalone) show('install'); else { show('pair'); $('code').value = code; pair(code); }
+} else if (store.secret) live(); else show('pair');

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' wss://dqpkqvarpxrhdgwynmye.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>자리지킴이</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="stylesheet" href="style.css">
+</head><body>
+<main id="install" hidden>
+  <h1>홈 화면에 추가해 주세요</h1>
+  <p>그래야 폰이 잠겨 있어도 알림이 옵니다.</p>
+  <ol>
+    <li>등록 코드를 복사합니다. <b id="shown"></b><button id="copy" type="button">코드 복사</button></li>
+    <li>Safari의 <b>공유</b> 버튼을 누르고 <b>홈 화면에 추가</b>를 고릅니다.</li>
+    <li>홈 화면의 <b>자리지킴이</b>를 열고 코드를 붙여 넣습니다.</li>
+  </ol>
+  <button id="here" type="button" class="quiet">추가하지 않고 여기서 보기 (잠금 화면 알림 없음)</button>
+</main>
+<main id="pair" hidden>
+  <h1>맥과 연결하기</h1>
+  <p>맥 메뉴바의 방패 아이콘 &gt; <b>내 폰 등록…</b> 을 누르면 코드가 나옵니다.</p>
+  <form id="pairForm">
+    <label for="code">등록 코드 12자리</label>
+    <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16">
+    <div class="row"><button id="paste" type="button" class="quiet">붙여넣기</button><button id="pairGo">연결</button></div>
+  </form>
+  <p id="pairStatus" role="status"></p>
+</main>
+<main id="live" hidden>
+  <header><strong id="guard" role="status"></strong><span id="detail"></span></header>
+  <div id="stage"><img id="picture" alt="맥북 카메라 실시간 화면" hidden><p id="empty"></p><button id="more" hidden>계속 보기</button></div>
+  <p id="note" role="status"></p>
+  <div class="row"><button id="stop" class="danger">경보 멈추기</button><button id="off" class="quiet">감시 끄기</button></div>
+  <div class="row"><button id="sound" class="quiet">경보음 켜기</button><button id="push" class="quiet">알림 켜기</button></div>
+  <button id="forget" class="link">이 폰 등록 지우기</button>
+</main>
+<script src="link.js"></script><script src="app.js"></script>
+</body></html>
