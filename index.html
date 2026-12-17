@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>자리지킴이</title>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png?v=2"><link rel="stylesheet" href="style.css?v=2">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png?v=3"><link rel="stylesheet" href="style.css?v=3">
 </head><body>
 <main id="install" hidden>
   <h1>홈 화면에 추가해 주세요</h1>
@@ -34,7 +34,13 @@
   <p id="note" role="status"></p>
   <div class="row"><button id="stop" class="danger">경보 멈추기</button><button id="off" class="quiet">감시 끄기</button></div>
   <div class="row"><button id="sound" class="quiet">경보음 켜기</button><button id="push" class="quiet">알림 켜기</button></div>
+  <details id="rec" hidden>
+    <summary>녹화 영상 <span id="recUsage"></span></summary>
+    <p>감시 중 움직임이 있거나 누가 만지면 맥북에 저장합니다. 7일이 지나거나 용량을 넘으면 오래된 것부터 지웁니다.</p>
+    <div class="row"><button id="recToggle" type="button" class="quiet"></button><button id="recClear" type="button" class="danger">모두 지우기</button></div>
+    <label for="recLimit">최대 용량</label><select id="recLimit"></select>
+  </details>
   <button id="forget" class="link">이 폰 등록 지우기</button>
 </main>
-<script src="link.js?v=2"></script><script src="app.js?v=2"></script>
+<script src="link.js?v=3"></script><script src="app.js?v=3"></script>
 </body></html>

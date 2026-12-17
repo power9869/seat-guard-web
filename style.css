@@ -13,3 +13,6 @@ header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:bas
 #guard{font-size:20px}#guard.alarm{color:#ff6b61}#detail{color:#b5b5b5;font-size:15px}
 #stage{flex:1;min-height:240px;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#000;border-radius:12px;overflow:hidden;text-align:center;color:#b5b5b5}
 #stage canvas{max-width:100%;max-height:75dvh;border-radius:12px}#note{min-height:1.5em;text-align:center;font-size:15px;color:#ffd479}
+details{background:#1c1c1e;border-radius:12px;padding:12px 14px}summary{min-height:28px;font-weight:600;cursor:pointer}summary span{color:#b5b5b5;font-weight:400;font-size:15px}
+details p{margin:10px 0;color:#b5b5b5;font-size:15px}details label{margin-top:12px}
+select{width:100%;min-height:48px;padding:8px 12px;border:1px solid #666;border-radius:12px;background:#333;color:#fff;font:inherit}

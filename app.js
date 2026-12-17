@@ -113,7 +113,19 @@ function render() {
   $('camera').textContent = state?.live ? '카메라 끄기' : '카메라 켜기';
   $('stop').disabled = !(online && state.guard === 'alarm');
   $('off').disabled = !(online && state.guard !== 'off');
+  renderRecordings(online && state.rec);
   beep(online && state.guard === 'alarm');
+}
+const size = bytes => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)}GB` : `${Math.ceil(bytes / 1e6)}MB`;
+function renderRecordings(rec) {
+  $('rec').hidden = !rec;
+  if (!rec) return;
+  $('recUsage').textContent = `${rec.on ? '' : '꺼짐 · '}${rec.now ? '🔴 녹화 중 · ' : ''}${rec.count}개, ${size(rec.bytes)} / ${rec.limit}GB`;
+  $('recToggle').textContent = rec.on ? '녹화 끄기' : '녹화 켜기';
+  $('recClear').disabled = !rec.count;
+  const limit = $('recLimit');
+  if (limit.options.length !== rec.limits.length) limit.replaceChildren(...rec.limits.map(n => new Option(`${n}GB`, n)));
+  if (document.activeElement !== limit) limit.value = rec.limit;   // 고르는 중에는 바꾸지 않는다
 }
 function beep(on) {
   if (!on || !audio) { clearInterval(beeping); beeping = null; return; }
@@ -164,6 +176,14 @@ $('sound').onclick = async () => {
   $('sound').textContent = audio ? '경보음 켜짐' : '경보음 켜기'; render();
 };
 $('push').onclick = pushButton;
+$('recToggle').onclick = () => command(state?.rec?.on ? 'recOff' : 'recOn');
+$('recClear').onclick = () => { if (confirm('맥북에 저장된 감시 녹화 영상을 모두 지울까요? 되돌릴 수 없습니다.')) command('recClear'); };
+$('recLimit').onchange = e => {
+  const limit = e.target.value;
+  e.target.blur();
+  if (+limit < state.rec.limit && state.rec.bytes > limit * 1e9 && !confirm(`지금 쓰는 용량이 ${limit}GB보다 많아 오래된 영상이 지워집니다. 바꿀까요?`)) return render();
+  command('recLimit' + limit);
+};
 $('more').onclick = () => { relayPaused = false; relayFrom = 0; view(); render(); };
 $('forget').onclick = () => { if (confirm('이 폰의 등록을 지울까요? 다시 쓰려면 맥에서 새 코드가 필요합니다.')) { store.secret = null; location.replace(location.pathname); } };
 $('pairForm').onsubmit = e => { e.preventDefault(); pair($('code').value); };
