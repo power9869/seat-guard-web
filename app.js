@@ -49,7 +49,7 @@ function receive(m, bytes) {
   } else if (m.t === 'answer' && pc && m.id === offerId) pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {});
   else if (m.t === 'frames' && !direct) { let at = 0; for (const n of m.sizes) { play(bytes.subarray(at, at + n)); at += n; } }
 }
-const watching = () => !document.hidden && state && (state.live || !['off', 'paused'].includes(state.guard));
+const watching = () => !document.hidden && state?.live && state.guard !== 'paused';
 const command = c => link.send({ t: 'cmd', c, to: mac });
 function view() {
   if (!mac) return;
@@ -106,10 +106,10 @@ function render() {
   $('detail').textContent = online ? [state.battery != null && `배터리 ${state.battery}%`, state.ac ? '충전 중' : '충전기 없음', flowing && (direct ? '직접 연결' : '예비 연결')].filter(Boolean).join(' · ') : '';
   $('picture').hidden = !flowing;
   $('empty').hidden = flowing;
-  $('empty').textContent = !online ? '맥에서 자리지킴이가 켜져 있는지 확인하세요.' : state.lid ? '덮개가 닫혀 있습니다.' : !watching() ? (state.canLive ? '감시하지 않을 때도 영상을 볼 수 있습니다.' : '맥에서 자리 비움 시작을 누르면 영상이 나옵니다.')
+  $('empty').textContent = !online ? '맥에서 자리지킴이가 켜져 있는지 확인하세요.' : state.lid ? '덮개가 닫혀 있습니다.' : !watching() ? (state.canLive ? '카메라 켜기를 누르면 영상이 나옵니다.' : '맥 메뉴에서 감시하지 않을 때도 폰에서 보기를 켜세요.')
     : state.liveError ? '맥의 카메라를 켜지 못했습니다. 맥에서 카메라 권한을 확인하세요.' : relayPaused ? '' : '영상을 불러오는 중…';
   $('more').hidden = !(relayPaused && online && watching() && !direct);
-  $('camera').hidden = !(online && state.guard === 'off' && state.canLive);
+  $('camera').hidden = !(online && state.canLive);
   $('camera').textContent = state?.live ? '카메라 끄기' : '카메라 켜기';
   $('stop').disabled = !(online && state.guard === 'alarm');
   $('off').disabled = !(online && state.guard !== 'off');
