@@ -119,9 +119,11 @@ function render() {
 const size = bytes => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)}GB` : `${Math.ceil(bytes / 1e6)}MB`;
 function renderRecordings(rec) {
   $('rec').hidden = !rec;
+  $('record').hidden = !(rec && (state.live || !['off', 'paused'].includes(state.guard)));
   if (!rec) return;
-  $('recUsage').textContent = `${rec.on ? '' : '꺼짐 · '}${rec.now ? '🔴 녹화 중 · ' : ''}${rec.count}개, ${size(rec.bytes)} / ${rec.limit}GB`;
-  $('recToggle').textContent = rec.on ? '녹화 끄기' : '녹화 켜기';
+  $('record').textContent = rec.manual ? '■ 녹화 멈추기' : '● 녹화하기';
+  $('recUsage').textContent = `${rec.failed ? '⚠️ 저장 실패 · ' : ''}${rec.now ? '🔴 녹화 중 · ' : ''}${rec.count}개, ${size(rec.bytes)} / ${rec.limit}GB`;
+  $('recToggle').textContent = rec.on ? '자동 녹화 끄기' : '자동 녹화 켜기';
   $('recClear').disabled = !rec.count;
   const limit = $('recLimit');
   if (limit.options.length !== rec.limits.length) limit.replaceChildren(...rec.limits.map(n => new Option(`${n}GB`, n)));
@@ -176,6 +178,7 @@ $('sound').onclick = async () => {
   $('sound').textContent = audio ? '경보음 켜짐' : '경보음 켜기'; render();
 };
 $('push').onclick = pushButton;
+$('record').onclick = () => command(state?.rec?.manual ? 'recStop' : 'recStart');
 $('recToggle').onclick = () => command(state?.rec?.on ? 'recOff' : 'recOn');
 $('recClear').onclick = () => { if (confirm('맥북에 저장된 감시 녹화 영상을 모두 지울까요? 되돌릴 수 없습니다.')) command('recClear'); };
 $('recLimit').onchange = e => {
